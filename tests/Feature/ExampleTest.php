@@ -5,6 +5,9 @@ namespace Tests\Feature;
 use App\Livewire\Auth\Login;
 use App\Livewire\Auth\Register;
 use App\Livewire\Dashboard;
+use App\Livewire\Profiles\Manager as ProfileManager;
+use App\Livewire\Schemes\Editor as SchemeEditor;
+use App\Livewire\Terms\Create as TermCreate;
 use App\Models\Curriculum;
 use App\Models\CurriculumItem;
 use App\Models\GenerationLog;
@@ -102,6 +105,124 @@ class ExampleTest extends TestCase
         $this->assertFalse(Gate::forUser($other)->allows('view', $log));
         $this->assertTrue($owner->terms()->whereKey($term->id)->exists());
         $this->assertFalse($other->terms()->whereKey($term->id)->exists());
+    }
+
+    public function test_teacher_profile_can_be_saved_with_resources_and_special_needs(): void
+    {
+        $user = User::factory()->create();
+
+        Livewire::actingAs($user)
+            ->test(ProfileManager::class)
+            ->set('school', 'Test Primary')
+            ->set('circuit', 'Test Circuit')
+            ->set('district', 'Test District')
+            ->set('teacher', 'Ama Teacher')
+            ->set('communityType', 'Rural')
+            ->set('localContext', 'A farming community')
+            ->set('resources.0.name', 'Textbooks')
+            ->set('resources.0.quantity', 12)
+            ->set('specialNeedsText', "Visual impairment\nDyslexia")
+            ->call('save')
+            ->assertSet('saved', true);
+
+        $this->assertDatabaseHas('profiles', [
+            'user_id' => $user->id,
+            'school' => 'Test Primary',
+            'circuit' => 'Test Circuit',
+            'district' => 'Test District',
+            'community_type' => 'Rural',
+        ]);
+
+        $profile = $user->profiles()->firstOrFail();
+        $this->assertSame([['name' => 'Textbooks', 'quantity' => 12]], $profile->resources);
+        $this->assertSame(['Visual impairment', 'Dyslexia'], $profile->special_needs);
+    }
+
+    public function test_term_loads_only_published_matching_curriculum(): void
+    {
+        $user = User::factory()->create();
+        $profile = Profile::create(['user_id' => $user->id, 'school' => 'Test Primary']);
+        $published = Curriculum::create([
+            'level_group' => 'Basic',
+            'class' => 'Basic 4',
+            'subject' => 'Mathematics',
+            'version' => '1',
+            'status' => 'available',
+        ]);
+        Curriculum::create([
+            'level_group' => 'Basic',
+            'class' => 'Basic 4',
+            'subject' => 'Science',
+            'version' => '1',
+            'status' => 'draft',
+        ]);
+
+        Livewire::actingAs($user)
+            ->test(TermCreate::class)
+            ->set('profileId', $profile->id)
+            ->set('level', 'Basic')
+            ->set('className', 'Basic 4')
+            ->set('subject', 'Mathematics')
+            ->set('classSize', 35)
+            ->set('lessonDays', ['Monday', 'Wednesday'])
+            ->set('lessonMinutes.Monday', 40)
+            ->set('lessonMinutes.Wednesday', 45)
+            ->call('save')
+            ->assertSet('saved', true)
+            ->assertSet('curriculumId', $published->id);
+
+        $this->assertDatabaseHas('terms', [
+            'user_id' => $user->id,
+            'profile_id' => $profile->id,
+            'curriculum_id' => $published->id,
+            'class' => 'Basic 4',
+            'class_size' => 35,
+        ]);
+    }
+
+    public function test_weekly_scheme_assigns_curriculum_items_by_hand(): void
+    {
+        $user = User::factory()->create();
+        $profile = Profile::create(['user_id' => $user->id, 'school' => 'Test Primary']);
+        $curriculum = Curriculum::create([
+            'level_group' => 'Basic',
+            'class' => 'Basic 4',
+            'subject' => 'Mathematics',
+            'version' => '1',
+            'status' => 'available',
+        ]);
+        $item = CurriculumItem::create([
+            'curriculum_id' => $curriculum->id,
+            'strand' => 'TEST',
+            'sub_strand' => 'TEST',
+            'type' => 'indicator',
+            'code' => 'TEST.1',
+            'description' => 'A fake test indicator',
+        ]);
+        $term = Term::create([
+            'user_id' => $user->id,
+            'profile_id' => $profile->id,
+            'curriculum_id' => $curriculum->id,
+            'class' => 'Basic 4',
+            'class_size' => 35,
+            'start_date' => '2026-01-05',
+            'lesson_days' => ['Monday'],
+            'lesson_minutes' => ['Monday' => 40],
+        ]);
+
+        Livewire::actingAs($user)
+            ->test(SchemeEditor::class)
+            ->set('termId', $term->id)
+            ->set('weekNumber', 1)
+            ->set('weekEnding', '2026-01-09')
+            ->set('topic', 'Test topic')
+            ->set('selectedItemIds', [$item->id])
+            ->call('save')
+            ->assertSet('saved', true);
+
+        $week = $user->terms()->firstOrFail()->weeks()->firstOrFail();
+        $this->assertSame('Test topic', $week->topic);
+        $this->assertTrue($week->curriculumItems()->whereKey($item->id)->exists());
     }
 
     public function test_fake_csv_importer_imports_valid_rows_and_reports_invalid_rows(): void
