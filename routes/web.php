@@ -1,5 +1,8 @@
 <?php
 
+use App\Http\Controllers\Admin\CurriculumImportPageController;
+use App\Livewire\Admin\CurriculumImports\Index as CurriculumImportIndex;
+use App\Livewire\Admin\CurriculumImports\Review as CurriculumImportReview;
 use App\Livewire\Auth\Login;
 use App\Livewire\Auth\Register;
 use App\Livewire\Dashboard;
@@ -23,3 +26,16 @@ Route::middleware('auth')->group(function () {
     Route::get('/terms/create', TermCreate::class)->name('terms.create');
     Route::get('/schemes', SchemeEditor::class)->name('schemes');
 });
+
+Route::middleware(['auth', 'admin'])
+    ->prefix('admin')
+    ->name('admin.')
+    ->group(function () {
+        Route::get('/curriculum-imports', CurriculumImportIndex::class)->name('curriculum-imports.index');
+        Route::get('/curriculum-imports/{importId}', CurriculumImportReview::class)
+            ->whereNumber('importId')
+            ->name('curriculum-imports.review');
+        Route::get('/curriculum-imports/{import}/pages/{pageNumber}', CurriculumImportPageController::class)
+            ->whereNumber('pageNumber')
+            ->name('curriculum-imports.pages.show');
+    });
