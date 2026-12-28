@@ -36,22 +36,26 @@ class CurriculumIngestionTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_curriculum_import_pages_are_admin_only(): void
+    public function test_curriculum_import_pages_are_superadmin_only(): void
     {
-        $this->get(route('admin.curriculum-imports.index'))->assertRedirect(route('login'));
+        $this->get(route('superadmin.curriculum-imports.index'))->assertRedirect(route('login'));
         $this->actingAs(User::factory()->create())
-            ->get(route('admin.curriculum-imports.index'))
+            ->get(route('superadmin.curriculum-imports.index'))
             ->assertForbidden();
 
-        $admin = User::factory()->create(['is_admin' => true]);
-        $this->actingAs($admin)->get(route('admin.curriculum-imports.index'))->assertOk();
+        $this->actingAs(User::factory()->create(['role' => 'admin', 'is_admin' => true]))
+            ->get(route('superadmin.curriculum-imports.index'))
+            ->assertForbidden();
+
+        $superadmin = User::factory()->create(['role' => 'superadmin', 'is_admin' => true]);
+        $this->actingAs($superadmin)->get(route('superadmin.curriculum-imports.index'))->assertOk();
     }
 
     public function test_admin_upload_creates_draft_import_and_queues_preparation(): void
     {
         Storage::fake('local');
         Queue::fake([PrepareCurriculumImport::class]);
-        $admin = User::factory()->create(['is_admin' => true]);
+        $admin = User::factory()->create(['role' => 'superadmin', 'is_admin' => true]);
 
         $reader = \Mockery::mock(DocumentReaderContract::class);
         $reader->shouldReceive('detectFormat')->once()->andReturn('pdf');
@@ -68,7 +72,7 @@ class CurriculumIngestionTest extends TestCase
             ->set('pageEnd', 3)
             ->call('upload')
             ->assertHasNoErrors()
-            ->assertSee('this curriculum remains a draft');
+            ->assertSee('stays a draft until you review and publish');
 
         $import = CurriculumImport::firstOrFail();
         $this->assertSame('draft', $import->curriculum->status);
@@ -82,7 +86,7 @@ class CurriculumIngestionTest extends TestCase
     public function test_admin_upload_rejects_a_pdf_filename_with_non_pdf_contents(): void
     {
         Queue::fake([PrepareCurriculumImport::class]);
-        $admin = User::factory()->create(['is_admin' => true]);
+        $admin = User::factory()->create(['role' => 'superadmin', 'is_admin' => true]);
         $reader = \Mockery::mock(DocumentReaderContract::class);
         $reader->shouldReceive('detectFormat')->once()->andReturn('csv');
         $this->app->instance(DocumentReaderContract::class, $reader);
@@ -280,7 +284,7 @@ class CurriculumIngestionTest extends TestCase
 
     public function test_admin_must_review_every_row_before_publishing_only_approved_fake_data(): void
     {
-        $admin = User::factory()->create(['is_admin' => true]);
+        $admin = User::factory()->create(['role' => 'superadmin', 'is_admin' => true]);
         $curriculum = $this->createCurriculum();
         $import = CurriculumImport::create([
             'curriculum_id' => $curriculum->id,
@@ -340,7 +344,7 @@ class CurriculumIngestionTest extends TestCase
 
     public function test_review_lists_a_bounded_page_of_rows(): void
     {
-        $admin = User::factory()->create(['is_admin' => true]);
+        $admin = User::factory()->create(['role' => 'superadmin', 'is_admin' => true]);
         $curriculum = $this->createCurriculum();
         $import = CurriculumImport::create([
             'curriculum_id' => $curriculum->id,
@@ -381,11 +385,15 @@ class CurriculumIngestionTest extends TestCase
         ]);
 
         $this->actingAs(User::factory()->create())
-            ->get(route('admin.curriculum-imports.pages.show', [$import->id, 1]))
+            ->get(route('superadmin.curriculum-imports.pages.show', [$import->id, 1]))
             ->assertForbidden();
 
-        $this->actingAs(User::factory()->create(['is_admin' => true]))
-            ->get(route('admin.curriculum-imports.pages.show', [$import->id, 1]))
+        $this->actingAs(User::factory()->create(['role' => 'admin', 'is_admin' => true]))
+            ->get(route('superadmin.curriculum-imports.pages.show', [$import->id, 1]))
+            ->assertForbidden();
+
+        $this->actingAs(User::factory()->create(['role' => 'superadmin', 'is_admin' => true]))
+            ->get(route('superadmin.curriculum-imports.pages.show', [$import->id, 1]))
             ->assertOk()
             ->assertHeader('content-type', 'image/png')
             ->assertHeader('cache-control', 'no-store, private');

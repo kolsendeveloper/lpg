@@ -38,7 +38,7 @@ class Review extends Component
 
     public function mount(int $importId): void
     {
-        abort_unless(auth()->user()?->is_admin, 403);
+        abort_unless(auth()->user()?->isSuperadmin(), 403);
         $this->importId = $importId;
 
         $row = $this->import()->rows()->orderBy('id')->first();
@@ -195,7 +195,7 @@ class Review extends Component
             $curriculum->update(['status' => 'available']);
             $import->update([
                 'status' => 'published',
-                'notes' => 'Published by an administrator after row review.',
+                'notes' => 'Published by the superadmin after row review.',
             ]);
 
             return null;
@@ -208,7 +208,7 @@ class Review extends Component
 
     private function import(): CurriculumImport
     {
-        abort_unless(auth()->user()?->is_admin, 403);
+        abort_unless(auth()->user()?->isSuperadmin(), 403);
 
         return CurriculumImport::with('curriculum')->findOrFail($this->importId);
     }
@@ -224,7 +224,7 @@ class Review extends Component
 
     private function ensureReviewable(): void
     {
-        abort_unless(auth()->user()?->is_admin, 403);
+        abort_unless(auth()->user()?->isSuperadmin(), 403);
         abort_if($this->import()->status === 'published', 422, 'Published curriculum imports are read-only.');
     }
 

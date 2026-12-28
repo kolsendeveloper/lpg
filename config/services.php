@@ -21,6 +21,8 @@ return [
     'gemini' => [
         'api_key' => env('GEMINI_API_KEY'),
         'model' => env('GEMINI_MODEL', 'gemini-3.1-flash-lite'),
+        'input_cents_per_million_tokens' => (int) env('GEMINI_INPUT_CENTS_PER_MILLION_TOKENS', 8),
+        'output_cents_per_million_tokens' => (int) env('GEMINI_OUTPUT_CENTS_PER_MILLION_TOKENS', 30),
     ],
 
     'resend' => [

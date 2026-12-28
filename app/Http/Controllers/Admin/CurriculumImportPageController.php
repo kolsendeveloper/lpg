@@ -11,6 +11,7 @@ class CurriculumImportPageController extends Controller
 {
     public function __invoke(CurriculumImport $import, int $pageNumber): BinaryFileResponse
     {
+        abort_unless(auth()->user()?->isSuperadmin(), 403);
         $page = $import->pages()->where('page_number', $pageNumber)->firstOrFail();
         abort_if(blank($page->image_path), 404);
 

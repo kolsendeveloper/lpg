@@ -11,7 +11,8 @@ class Week extends Model
 
     protected $fillable = [
         'term_id', 'number', 'week_ending', 'topic', 'keywords',
-        'resources', 'summary', 'teacher_note',
+        'resources', 'summary', 'teacher_note', 'source',
+        'lesson_count_estimate', 'uploaded_row_number',
     ];
 
     protected function casts(): array

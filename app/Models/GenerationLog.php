@@ -11,6 +11,7 @@ class GenerationLog extends Model
 
     protected $fillable = [
         'user_id', 'kind', 'model', 'input_tokens', 'output_tokens', 'status',
+        'cost_cents', 'target_type', 'target_id',
     ];
 
     public function user()

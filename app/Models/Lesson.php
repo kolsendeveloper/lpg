@@ -12,11 +12,12 @@ class Lesson extends Model
     protected $fillable = [
         'week_id', 'day', 'minutes', 'objectives', 'starter', 'main',
         'plenary', 'support', 'challenge', 'assessment', 'homework', 'extra',
+        'is_ai_generated',
     ];
 
     protected function casts(): array
     {
-        return ['objectives' => 'array', 'extra' => 'array'];
+        return ['objectives' => 'array', 'extra' => 'array', 'is_ai_generated' => 'boolean'];
     }
 
     public function week()

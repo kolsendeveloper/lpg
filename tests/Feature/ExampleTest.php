@@ -2,12 +2,15 @@
 
 namespace Tests\Feature;
 
+use App\Jobs\GenerateWeeklyScheme;
+use App\Jobs\ImportUploadedScheme;
 use App\Livewire\Auth\Login;
 use App\Livewire\Auth\Register;
 use App\Livewire\Dashboard;
+use App\Livewire\Planning\Setup as PlanningSetup;
 use App\Livewire\Profiles\Manager as ProfileManager;
 use App\Livewire\Schemes\Editor as SchemeEditor;
-use App\Livewire\Terms\Create as TermCreate;
+use App\Models\AcademicYear;
 use App\Models\Curriculum;
 use App\Models\CurriculumItem;
 use App\Models\GenerationLog;
@@ -17,8 +20,11 @@ use App\Models\Term;
 use App\Models\User;
 use App\Models\Week;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
 use Tests\TestCase;
 
@@ -138,10 +144,23 @@ class ExampleTest extends TestCase
         $this->assertSame(['Visual impairment', 'Dyslexia'], $profile->special_needs);
     }
 
-    public function test_term_loads_only_published_matching_curriculum(): void
+    public function test_planning_uses_only_superadmin_terms_and_published_curriculum(): void
     {
+        Queue::fake([GenerateWeeklyScheme::class, ImportUploadedScheme::class]);
         $user = User::factory()->create();
         $profile = Profile::create(['user_id' => $user->id, 'school' => 'Test Primary']);
+        $year = AcademicYear::create([
+            'name' => '2026/2027',
+            'start_date' => '2026-01-05',
+            'end_date' => '2026-12-18',
+            'is_active' => true,
+        ]);
+        $globalTerm = Term::create([
+            'academic_year_id' => $year->id,
+            'name' => 'Term 1',
+            'start_date' => '2026-01-05',
+            'end_date' => '2026-04-03',
+        ]);
         $published = Curriculum::create([
             'level_group' => 'Basic',
             'class' => 'Basic 4',
@@ -158,8 +177,9 @@ class ExampleTest extends TestCase
         ]);
 
         Livewire::actingAs($user)
-            ->test(TermCreate::class)
+            ->test(PlanningSetup::class)
             ->set('profileId', $profile->id)
+            ->set('globalTermId', $globalTerm->id)
             ->set('level', 'Basic')
             ->set('className', 'Basic 4')
             ->set('subject', 'Mathematics')
@@ -173,11 +193,56 @@ class ExampleTest extends TestCase
 
         $this->assertDatabaseHas('terms', [
             'user_id' => $user->id,
+            'parent_term_id' => $globalTerm->id,
+            'academic_year_id' => $year->id,
             'profile_id' => $profile->id,
             'curriculum_id' => $published->id,
             'class' => 'Basic 4',
             'class_size' => 35,
+            'scheme_source' => 'generated',
+            'scheme_status' => 'pending',
         ]);
+        Queue::assertPushed(GenerateWeeklyScheme::class);
+    }
+
+    public function test_planning_can_upload_a_given_weekly_scheme(): void
+    {
+        Storage::fake('local');
+        Queue::fake([GenerateWeeklyScheme::class, ImportUploadedScheme::class]);
+        $user = User::factory()->create();
+        $profile = Profile::create(['user_id' => $user->id, 'school' => 'Test Primary']);
+        $globalTerm = Term::create([
+            'name' => 'Term 1',
+            'start_date' => '2026-01-05',
+            'end_date' => '2026-04-03',
+        ]);
+        Curriculum::create([
+            'level_group' => 'Basic',
+            'class' => 'Basic 4',
+            'subject' => 'Mathematics',
+            'version' => '1',
+            'status' => 'available',
+        ]);
+
+        Livewire::actingAs($user)
+            ->test(PlanningSetup::class)
+            ->set('profileId', $profile->id)
+            ->set('globalTermId', $globalTerm->id)
+            ->set('level', 'Basic')
+            ->set('className', 'Basic 4')
+            ->set('subject', 'Mathematics')
+            ->set('schemeChoice', 'upload')
+            ->set('schemeDocument', UploadedFile::fake()->createWithContent('scheme.txt', "Week 1\nTEST.1"))
+            ->call('save')
+            ->assertHasNoErrors()
+            ->assertSet('saved', true);
+
+        $term = $user->terms()->firstOrFail();
+        $this->assertSame('uploaded', $term->scheme_source);
+        $this->assertSame('scheme.txt', $term->scheme_original_filename);
+        $this->assertTrue(Storage::disk('local')->exists($term->scheme_file_path));
+        Queue::assertPushed(ImportUploadedScheme::class, fn (ImportUploadedScheme $job) => $job->termId === $term->id);
+        Queue::assertNotPushed(GenerateWeeklyScheme::class);
     }
 
     public function test_weekly_scheme_assigns_curriculum_items_by_hand(): void

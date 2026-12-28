@@ -2,9 +2,12 @@
 
 namespace App\Livewire\Schemes;
 
+use App\Jobs\GenerateLessonPlan;
 use App\Models\Term;
 use App\Models\Week;
+use App\Services\Generation\GenerationGuard;
 use Illuminate\View\View;
+use RuntimeException;
 use Livewire\Attributes\Layout;
 use Livewire\Component;
 
@@ -33,6 +36,10 @@ class Editor extends Component
 
     public bool $saved = false;
 
+    public string $notice = '';
+
+    public string $errorNotice = '';
+
     public function mount(): void
     {
         $term = auth()->user()->terms()->latest('id')->first();
@@ -45,6 +52,8 @@ class Editor extends Component
     public function updatedTermId(): void
     {
         $this->weekId = null;
+        $this->notice = '';
+        $this->errorNotice = '';
         $this->beginNewWeek();
     }
 
@@ -142,7 +151,7 @@ class Editor extends Component
         ]);
         $week->save();
 
-        $allowedItemIds = $term->curriculum->items()->pluck('id')->all();
+        $allowedItemIds = $term->curriculum?->items()->pluck('id')->all() ?? [];
         $selectedItemIds = array_values(array_intersect(
             array_map('intval', $this->selectedItemIds),
             $allowedItemIds
@@ -153,6 +162,35 @@ class Editor extends Component
         $this->saved = true;
 
         return null;
+    }
+
+    public function generateLessonPlan(int $weekId): void
+    {
+        $term = $this->ownedTerm();
+        $week = $term?->weeks()->whereKey($weekId)->first();
+        if (! $week) {
+            abort(403);
+        }
+
+        $this->notice = '';
+        $this->errorNotice = '';
+
+        try {
+            app(GenerationGuard::class)->assertAllowed(auth()->user());
+        } catch (RuntimeException $exception) {
+            $this->errorNotice = $exception->getMessage();
+
+            return;
+        }
+
+        if ($week->lessons()->where('is_ai_generated', true)->exists()) {
+            $this->errorNotice = 'This week already has generated lesson plans. Open Lesson plans to edit or export them.';
+
+            return;
+        }
+
+        GenerateLessonPlan::dispatch($week->id);
+        $this->notice = "Generating lesson plans for week {$week->number}. Open Lesson plans when ready.";
     }
 
     private function linesFromText(string $text): array
@@ -172,7 +210,7 @@ class Editor extends Component
         $term = $this->ownedTerm();
         $weeks = $term?->weeks()->orderBy('number')->get() ?? collect();
         $curriculumItems = $term
-            ? $term->curriculum->items()->orderBy('code')->get()
+            ? ($term->curriculum?->items()->orderBy('code')->get() ?? collect())
             : collect();
 
         return view('livewire.schemes.editor', compact('terms', 'term', 'weeks', 'curriculumItems'));

@@ -41,6 +41,15 @@ class Login extends Component
             return null;
         }
 
+        if (auth()->user()?->isSuspended()) {
+            Auth::logout();
+            session()->invalidate();
+            session()->regenerateToken();
+            $this->addError('email', 'Your account has been suspended. Please contact support.');
+
+            return null;
+        }
+
         RateLimiter::clear($key);
         session()->regenerate();
 

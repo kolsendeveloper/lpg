@@ -3,6 +3,7 @@
 namespace App\Livewire\Auth;
 
 use App\Models\User;
+use App\Services\SettingsService;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\View\View;
 use Livewire\Attributes\Layout;
@@ -27,11 +28,18 @@ class Register extends Component
     {
         $this->validate();
 
+        if (! app(SettingsService::class)->get('registration_open', true)) {
+            $this->addError('email', 'Registration is currently closed.');
+
+            return null;
+        }
+
         $user = User::create([
             'name' => $this->name,
             'email' => $this->email,
             'password' => $this->password,
             'is_admin' => false,
+            'role' => 'user',
         ]);
 
         Auth::login($user);

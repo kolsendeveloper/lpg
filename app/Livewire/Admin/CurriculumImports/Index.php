@@ -38,7 +38,7 @@ class Index extends Component
 
     public function mount(): void
     {
-        abort_unless(auth()->user()?->is_admin, 403);
+        abort_unless(auth()->user()?->isSuperadmin(), 403);
     }
 
     public function upload(DocumentReaderContract $reader): void
@@ -113,7 +113,7 @@ class Index extends Component
         $this->resetPage();
         $this->reset(['file', 'levelGroup', 'className', 'subject', 'version', 'pageStart', 'pageEnd']);
         $this->pageStart = 1;
-        $this->message = 'Upload saved. Page counting and extraction are queued; this curriculum remains a draft.';
+        $this->message = 'Upload saved. Page counting and extraction are queued; this curriculum stays a draft until you review and publish it for all users.';
     }
 
     public function render(): View

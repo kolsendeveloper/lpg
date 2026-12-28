@@ -9,13 +9,13 @@ use Symfony\Component\HttpFoundation\Response;
 class EnsureUserIsAdmin
 {
     /**
-     * Handle an incoming request.
-     *
      * @param  Closure(Request): (Response)  $next
      */
     public function handle(Request $request, Closure $next): Response
     {
-        abort_unless($request->user()?->is_admin, 403);
+        $user = $request->user();
+
+        abort_unless($user && $user->isAdmin() && ! $user->isSuspended(), 403);
 
         return $next($request);
     }
