@@ -38,12 +38,12 @@ class SettingsService
 
     public function bool(string $key): bool
     {
-        return (bool) $this->get($key, false);
+        return (bool) $this->get($key);
     }
 
     public function int(string $key): int
     {
-        return (int) $this->get($key, 0);
+        return (int) $this->get($key);
     }
 
     /**
